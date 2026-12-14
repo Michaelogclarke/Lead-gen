@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import score, site %}
+{% block body %}
+{% if due %}<div class="notice"><a href="/followups">{{ due }} follow-up{{ 's' if due != 1 }} due</a></div>{% endif %}
+
+<div class="tabs small" style="margin-bottom:10px">
+  <a href="/">All open</a>
+  {% for st in statuses %}<a href="/?status={{ st }}">{{ st }} ({{ counts.get(st, 0) }})</a>{% endfor %}
+</div>
+
+<form class="filters" method="get">
+  <input name="q" placeholder="Search name, town, trade" value="{{ f.q }}">
+  <select name="status"><option value="">open statuses</option>
+    {% for st in statuses %}<option {{ 'selected' if f.status == st }}>{{ st }}</option>{% endfor %}</select>
+  <select name="country"><option value="">IE + NI</option>
+    <option {{ 'selected' if f.country == 'IE' }}>IE</option><option {{ 'selected' if f.country == 'NI' }}>NI</option></select>
+  <select name="website"><option value="">any website</option>
+    {% for w in website_statuses %}<option {{ 'selected' if f.website == w }}>{{ w }}</option>{% endfor %}</select>
+  <select name="offer"><option value="">any offer</option>
+    {% for o in offers %}<option {{ 'selected' if f.offer == o }}>{{ o }}</option>{% endfor %}</select>
+  <select name="source"><option value="">any source</option>
+    {% for o in ['facebook','places','companies_house','cro','csv','manual'] %}<option {{ 'selected' if f.source == o }}>{{ o }}</option>{% endfor %}</select>
+  <input name="min_score" size="6" placeholder="min score" value="{{ f.min_score }}">
+  <button>Filter</button> <a href="/" class="small">reset</a>
+</form>
+
+<table>
+  <tr><th>Score</th><th>Business</th><th>Where</th><th>Website</th><th>Offer</th><th>Status</th><th>Contact</th></tr>
+  {% for b in rows %}
+  <tr>
+    <td>{{ score(b.score) }}</td>
+    <td><a href="/lead/{{ b.id }}">{{ b.name }}</a>{% if b.new_business %} <span class="pill">new co.</span>{% endif %}
+      <div class="small muted">{{ b.trade or '' }}</div></td>
+    <td>{{ b.town or '' }} {% if b.country %}<span class="pill {{ b.country }}">{{ b.country }}</span>{% endif %}</td>
+    <td>{{ site(b.website_status) }}</td>
+    <td class="small">{{ (b.offer or '').replace('_', ' ') }}</td>
+    <td class="small">{{ b.status }}{% if b.do_not_contact %} · <b>DNC</b>{% endif %}</td>
+    <td class="small">{% if b.email %}✉ {% endif %}{% if b.phone %}☎ {% endif %}{% if b.facebook_url %}f{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">No leads yet. Save a post with the Chrome extension, <a href="/new">add one</a>, or run a search from <a href="/discover">Discover</a>.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

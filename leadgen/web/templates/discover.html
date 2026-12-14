@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Discover{% endblock %}
+{% block body %}
+{% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
+<div class="grid">
+  <div class="card">
+    <h3 style="margin-top:0">Google Maps search</h3>
+    <p class="muted small">Finds businesses for one trade in one town and flags those with no website. Needs GOOGLE_PLACES_KEY.</p>
+    <form method="post" action="/discover/places">
+      <select name="trade">{% for t in trades %}<option>{{ t }}</option>{% endfor %}</select>
+      <select name="town">
+        {% for country, list in towns.items() %}<optgroup label="{{ country }}">{% for t in list %}<option>{{ t }}</option>{% endfor %}</optgroup>{% endfor %}
+      </select>
+      <input type="number" name="limit" value="20" min="1" max="60" style="width:70px">
+      <button>Search</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">New company registrations</h3>
+    <p class="muted small">Companies House (NI, needs COMPANIES_HOUSE_KEY) and CRO open data (IE). New companies are the warmest leads for a first website.</p>
+    <form method="post" action="/discover/registers">
+      Last <input type="number" name="days" value="14" min="1" max="90" style="width:70px"> days
+      <button>Fetch</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Import a CSV</h3>
+    <p class="muted small">Columns: name (required), trade, town, county, address, postcode, phone, email, website, facebook, notes.</p>
+    <form method="post" action="/discover/import" enctype="multipart/form-data">
+      <input type="file" name="file" accept=".csv" required> <button>Import</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Process unscored leads</h3>
+    <p class="muted small">Checks websites, then scores and drafts with Claude.</p>
+    <form method="post" action="/discover/process">
+      Up to <input type="number" name="limit" value="30" min="1" max="200" style="width:70px"> leads
+      <button>Process</button>
+    </form>
+    <p class="small muted">Last nightly run: {{ last }}</p>
+  </div>
+</div>
+{% endblock %}

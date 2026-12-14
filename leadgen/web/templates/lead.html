@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "_macros.html" import score, site %}
+{% block title %}{{ b.name }}{% endblock %}
+{% block body %}
+{% if request.query_params.get('working') %}
+<div class="notice">Working on it in the background. Refresh in 20–30 seconds.</div>
+{% endif %}
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap">
+    <div>
+      <h2 style="margin:0">{{ b.name }} {% if b.country %}<span class="pill {{ b.country }}">{{ b.country }}</span>{% endif %}</h2>
+      <div class="muted">{{ b.trade or 'trade unknown' }} · {{ b.town or 'town unknown' }}{% if b.new_business %} · incorporated {{ b.incorporated_on }}{% endif %}</div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:28px">{{ score(b.score) }}</div>
+      <div>{{ site(b.website_status) }} {% if b.offer %}<span class="pill">{{ b.offer.replace('_',' ') }}</span>{% endif %}</div>
+    </div>
+  </div>
+  {% if b.score_reason %}<p>{{ b.score_reason }}</p>{% endif %}
+  {% if b.hooks %}<ul>{% for h in b.hooks %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}
+  {% if b.do_not_contact %}<p><b style="color:var(--bad)">Do not contact.</b></p>{% endif %}
+
+  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
+    <form class="inline" method="post" action="/lead/{{ b.id }}/status">
+      <select name="status" onchange="this.form.submit()">
+        {% for st in statuses %}<option {{ 'selected' if b.status == st }}>{{ st }}</option>{% endfor %}
+      </select>
+    </form>
+    <form class="inline" method="post" action="/lead/{{ b.id }}/contacted">
+      <select name="channel"><option>email</option><option>facebook</option><option>phone</option><option>in person</option></select>
+      <input type="hidden" name="days" value="{{ followup_days }}">
+      <button>Mark contacted</button>
+    </form>
+    <form class="inline" method="post" action="/lead/{{ b.id }}/process"><button class="ghost">Re-check & re-score</button></form>
+    <form class="inline" method="post" action="/lead/{{ b.id }}/redraft"><button class="ghost">New draft</button></form>
+    <form class="inline" method="post" action="/lead/{{ b.id }}/dnc"><button class="danger">{{ 'Allow contact' if b.do_not_contact else 'Do not contact' }}</button></form>
+    {% if b.follow_up_at %}<span class="small muted">Follow up {{ b.follow_up_at.strftime('%a %d %b') }}</span>{% endif %}
+  </div>
+</div>
+
+<div class="grid">
+  <div>
+    <div class="card">
+      <h3 style="margin-top:0">Outreach draft</h3>
+      {% if draft %}
+        <div class="small muted">Email subject</div>
+        <pre class="msg" id="subj">{{ draft.email_subject }}</pre>
+        <div class="small muted">Email {% if b.email %}to <a href="mailto:{{ b.email }}?subject={{ draft.email_subject|urlencode }}&body={{ draft.email_body|urlencode }}">{{ b.email }}</a>{% endif %}</div>
+        <pre class="msg" id="email">{{ draft.email_body }}</pre>
+        <button class="ghost" onclick="copyText('subj', this)">Copy subject</button>
+        <button class="ghost" onclick="copyText('email', this)">Copy email</button>
+        <div class="small muted" style="margin-top:12px">Facebook message {% if b.facebook_url %}· <a href="{{ b.facebook_url }}" target="_blank">open profile</a>{% endif %}</div>
+        <pre class="msg" id="fb">{{ draft.fb_message }}</pre>
+        <button class="ghost" onclick="copyText('fb', this)">Copy message</button>
+        <p class="small muted">Sending is up to you. Check the facts before you send.
+          {% if b.is_company is not sameas true %}This may be a sole trader: under Irish ePrivacy rules and UK PECR, cold email to sole traders needs consent, so a phone call or a reply on their own post is safer.{% endif %}</p>
+      {% else %}
+        <p class="muted">No draft yet. Drafts are written for leads scoring 50 or more; use "New draft" to write one anyway.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Activity</h3>
+      {% for a in activity %}
+        <div class="small"><span class="muted">{{ a.created_at.strftime('%d %b %H:%M') }}</span> <b>{{ a.kind }}</b> {{ a.note }}</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h3 style="margin-top:0">Website check</h3>
+      {% if audit %}
+        <div class="kv">
+          <div>URL</div><div><a href="{{ audit.final_url or audit.url }}" target="_blank">{{ audit.final_url or audit.url }}</a></div>
+          <div>Audit score</div><div>{{ audit.score }}/100{% if audit.error %} · {{ audit.error }}{% endif %}</div>
+          <div>Builder</div><div>{{ audit.builder or 'unknown' }}</div>
+          <div>Mobile speed</div><div>{{ audit.pagespeed_mobile if audit.pagespeed_mobile is not none else 'not checked' }}</div>
+          <div>Online booking</div><div>{{ 'yes' if audit.has_booking else 'no' }}</div>
+        </div>
+        {% if audit.issues %}<ul>{% for i in audit.issues %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}
+      {% else %}
+        <p class="muted">{{ 'No website found.' if b.website_status in ('none','social_only') else 'Not checked yet.' }}</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Details</h3>
+      <form method="post" action="/lead/{{ b.id }}/edit" class="kv">
+        <div>Name</div><div><input name="name" value="{{ b.name }}" style="width:100%"></div>
+        <div>Contact</div><div><input name="contact_name" value="{{ b.contact_name or '' }}" style="width:100%"></div>
+        <div>Trade</div><div><input name="trade" value="{{ b.trade or '' }}" style="width:100%"></div>
+        <div>Town</div><div><input name="town" value="{{ b.town or '' }}" style="width:100%"></div>
+        <div>Country</div><div><select name="country"><option value=""></option>
+          <option {{ 'selected' if b.country == 'IE' }}>IE</option><option {{ 'selected' if b.country == 'NI' }}>NI</option></select></div>
+        <div>Phone</div><div><input name="phone" value="{{ b.phone or '' }}" style="width:100%"></div>
+        <div>Email</div><div><input name="email" value="{{ b.email or '' }}" style="width:100%"></div>
+        <div>Website</div><div><input name="website" value="{{ b.website or '' }}" style="width:100%"></div>
+        <div>Facebook</div><div><input name="facebook_url" value="{{ b.facebook_url or '' }}" style="width:100%"></div>
+        <div>Notes</div><div><textarea name="notes" rows="4">{{ b.notes }}</textarea></div>
+        <div></div><div><button>Save</button></div>
+      </form>
+      <div class="small muted" style="margin-top:10px">
+        {{ 'Limited company' if b.is_company else 'Company type unknown (may be a sole trader)' }} · {{ b.lawful_basis }}<br>
+        Sources: {% for src in sources %}{% if src.url %}<a href="{{ src.url }}" target="_blank">{{ src.source }}</a>{% else %}{{ src.source }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

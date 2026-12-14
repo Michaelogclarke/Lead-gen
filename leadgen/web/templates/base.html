@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Leads{% endblock %} · Lead-gen</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#6b7280; --line:#e5e7eb;
+          --accent:#2563eb; --good:#15803d; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--ink); color:#fff; padding:10px 20px; display:flex; gap:20px; align-items:center; }
+  header a { color:#cbd5e1; text-decoration:none; } header a:hover, header a.on { color:#fff; }
+  header strong { margin-right:12px; }
+  main { padding:20px; max-width:1280px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
+  tr:hover td { background:#fafbff; }
+  a { color:var(--accent); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; background:#eef2ff; color:#3730a3; white-space:nowrap; }
+  .pill.none, .pill.social_only { background:#dcfce7; color:var(--good); }
+  .pill.poor { background:#fef3c7; color:var(--warn); }
+  .pill.ok { background:#f1f5f9; color:var(--muted); }
+  .pill.NI { background:#e0f2fe; color:#075985; } .pill.IE { background:#ecfdf5; color:#065f46; }
+  .score { font-weight:700; font-variant-numeric:tabular-nums; }
+  .score.hi { color:var(--good); } .score.mid { color:var(--warn); } .score.lo { color:var(--muted); }
+  .muted { color:var(--muted); } .small { font-size:12px; }
+  form.inline { display:inline; }
+  input, select, textarea { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  textarea { width:100%; }
+  button, .btn { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; text-decoration:none; display:inline-block; }
+  button.ghost, .btn.ghost { background:#fff; color:var(--accent); }
+  button.danger { background:#fff; color:var(--bad); border-color:var(--bad); }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .kv { display:grid; grid-template-columns: 130px 1fr; gap:4px 12px; }
+  .kv div:nth-child(odd) { color:var(--muted); }
+  pre.msg { white-space:pre-wrap; font:inherit; background:#f8fafc; border:1px solid var(--line); border-radius:6px; padding:12px; margin:6px 0; }
+  .tabs a { margin-right:12px; }
+  .notice { background:#fffbeb; border:1px solid #fde68a; padding:10px 14px; border-radius:6px; margin-bottom:16px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Lead-gen</strong>
+  <a href="/">Leads</a>
+  <a href="/followups">Follow-ups</a>
+  <a href="/new">Add lead</a>
+  <a href="/discover">Discover</a>
+</header>
+<main>
+{% block body %}{% endblock %}
+</main>
+<script>
+function copyText(id, btn) {
+  navigator.clipboard.writeText(document.getElementById(id).innerText).then(() => {
+    const t = btn.innerText; btn.innerText = 'Copied'; setTimeout(() => btn.innerText = t, 1200);
+  });
+}
+</script>
+</body>
+</html>

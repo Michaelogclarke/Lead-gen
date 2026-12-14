@@ -1,0 +1,8 @@
+{% macro score(v) -%}
+{% if v is none %}<span class="score lo">–</span>
+{% else %}<span class="score {{ 'hi' if v >= 70 else ('mid' if v >= 50 else 'lo') }}">{{ v }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro site(status) -%}
+<span class="pill {{ status }}">{{ {'none':'no website','social_only':'social only','poor':'poor site','ok':'ok site','unknown':'not checked'}[status] }}</span>
+{%- endmacro %}

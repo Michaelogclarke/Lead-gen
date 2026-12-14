@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Follow-ups{% endblock %}
+{% block body %}
+<h2>Follow-ups</h2>
+<p class="muted">Leads you've contacted, soonest first. Mark them replied, won or lost to clear them.</p>
+<table>
+  <tr><th>Due</th><th>Business</th><th>Town</th><th>Offer</th><th></th></tr>
+  {% for b in rows %}
+  <tr>
+    <td>{% if b.follow_up_at %}<span style="{{ 'color:var(--bad);font-weight:600' if b.follow_up_at <= now }}">{{ b.follow_up_at.strftime('%a %d %b') }}</span>{% endif %}</td>
+    <td><a href="/lead/{{ b.id }}">{{ b.name }}</a></td>
+    <td>{{ b.town or '' }}</td>
+    <td class="small">{{ (b.offer or '').replace('_',' ') }}</td>
+    <td>
+      {% for st in ['replied', 'won', 'lost'] %}
+      <form class="inline" method="post" action="/lead/{{ b.id }}/status"><input type="hidden" name="status" value="{{ st }}"><button class="ghost">{{ st }}</button></form>
+      {% endfor %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">Nothing to chase.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

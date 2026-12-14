@@ -1,0 +1,58 @@
+# --- About you: used in every outreach draft -------------------------------
+me:
+  name: "Michael"
+  business: "Your Studio Name"
+  phone: ""
+  email: ""
+  portfolio_url: ""
+  # One or two lines on what you offer and roughly what it costs.
+  pitch: >
+    I build fast, mobile-friendly websites for local businesses, plus bespoke
+    systems like simple CRMs, booking and quoting tools. Fixed prices, no
+    monthly lock-in.
+
+# --- Claude -----------------------------------------------------------------
+ai:
+  model: "claude-opus-5-5"   # "claude-sonnet-5-5" is cheaper if volume grows
+  effort: "low"              # scoring and drafting are short tasks
+
+# --- What to search for -----------------------------------------------------
+trades:
+  - plumber
+  - electrician
+  - hair salon
+  - barber
+  - beauty salon
+  - cafe
+  - restaurant
+  - takeaway
+  - builder
+  - roofer
+  - landscaper
+  - painter decorator
+  - mechanic
+  - dog groomer
+  - personal trainer
+  - cleaning company
+  - photographer
+  - florist
+
+towns:
+  IE: [Dublin, Cork, Galway, Limerick, Waterford, Dundalk, Drogheda, Sligo, Letterkenny, Kilkenny, Athlone, Navan, Wexford, Tralee, Ennis, Carlow, Monaghan, Cavan]
+  NI: [Belfast, Derry, Newry, Lisburn, Bangor, Armagh, Enniskillen, Omagh, Ballymena, Coleraine, Craigavon, Newtownards, Dungannon, Cookstown, Banbridge]
+
+# --- Automated discovery ------------------------------------------------------
+discovery:
+  places_per_run: 20          # trade x town searches per nightly run
+  places_results_per_search: 20
+  registers_days: 14          # look back this many days for new companies
+  process_per_run: 60         # leads to enrich + score + draft per nightly run
+
+schedule:
+  enabled: true
+  hour: 2                     # nightly run at 02:00 local time while `leadgen serve` is running
+
+followup_days: 4
+
+# CRO open data (Ireland). Large ZIP, cached in data/ and refreshed weekly.
+cro_csv_url: "https://opendata.cro.ie/dataset/bf6f837d-0946-4c14-9a99-82cd6980c121/resource/3fef41bc-b8f4-4b10-8434-ce51c29b1bba/download/companies.csv.zip"

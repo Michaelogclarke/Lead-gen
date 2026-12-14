@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 280px; font: 13px system-ui, sans-serif; margin: 12px; color: #1d2330; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  label { display: block; margin-top: 8px; color: #6b7280; font-size: 12px; }
+  input, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 5px 7px; border: 1px solid #e5e7eb; border-radius: 6px; }
+  button { margin-top: 10px; font: inherit; padding: 6px 12px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+  #status { font-size: 12px; } .ok { color: #15803d; } .bad { color: #b91c1c; }
+  a { color: #2563eb; }
+</style>
+</head>
+<body>
+  <h1>Lead-gen</h1>
+  <div id="status">Checking dashboard…</div>
+  <a href="#" id="open">Open dashboard</a>
+
+  <label>Quick add: business or person name</label>
+  <input id="name">
+  <label>Notes (what they need, where you saw them)</label>
+  <textarea id="notes" rows="3"></textarea>
+  <button id="save">Save lead</button>
+  <div id="msg"></div>
+
+  <label>Dashboard address</label>
+  <input id="server">
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+[project]
+name = "leadgen"
+version = "0.1.0"
+description = "Lead generation agent for small businesses in Ireland and Northern Ireland"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=1.0",
+    "apscheduler>=3.10,<4",
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "jinja2>=3.1",
+    "playwright>=1.48",
+    "python-dotenv>=1.0",
+    "python-multipart>=0.0.9",
+    "pyyaml>=6.0",
+    "rapidfuzz>=3.9",
+    "selectolax>=0.3",
+    "sqlmodel>=0.0.22",
+    "typer>=0.12",
+    "uvicorn>=0.30",
+]
+
+[project.scripts]
+leadgen = "leadgen.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["leadgen"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

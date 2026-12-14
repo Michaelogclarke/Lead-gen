@@ -197,6 +197,31 @@ def check_presence(business_id: int) -> bool:
         return p.found
 
 
+def pending_registrations(country: str = "", limit: int = 30) -> list[int]:
+    """Unscored company-register leads due a presence check, newest companies first."""
+    with session() as s:
+        q = (select(Business.id)
+             .join(LeadSource, LeadSource.business_id == Business.id)
+             .where(LeadSource.source.in_(REGISTER_SOURCES),
+                    Business.scored_at.is_(None), Business.do_not_contact == False,  # noqa: E712
+                    or_(Business.presence_checked_at.is_(None),
+                        Business.presence_checked_at < recheck_cutoff()))
+             .distinct())
+        if country:
+            q = q.where(Business.country == country)
+        ids = list(s.exec(q).all())
+        inc = dict(s.exec(select(Business.id, Business.incorporated_on).where(Business.id.in_(ids))).all())
+    return sorted(ids, key=lambda i: (inc.get(i) or "", i), reverse=True)[:limit]
+
+
+def count_online(ids: list[int]) -> int:
+    if not ids:
+        return 0
+    with session() as s:
+        return len(s.exec(select(Business.id).where(Business.id.in_(ids),
+                                                    Business.has_presence == True)).all())  # noqa: E712
+
+
 def process_pending(limit: int = 50, use_ai: bool = True) -> int:
     """Hand-picked leads first, then Maps leads without a site, then new registrations.
     Registrations with no presence are skipped until their re-check is due."""

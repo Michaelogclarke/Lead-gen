@@ -314,6 +314,10 @@ def discover_page(request: Request, msg: str = ""):
         "trades": cfg.get("trades", []), "towns": cfg.get("towns", {}), "msg": msg,
         "places_on": bool(env("GOOGLE_PLACES_KEY")),
         "last": kv_get("last_nightly", "never"),
+        "last_online": kv_get("last_find_online", "never"),
+        "ch_on": bool(env("COMPANIES_HOUSE_KEY")),
+        "ai_on": bool(env("ANTHROPIC_API_KEY")),
+        "running": _nightly_lock.locked(),
     })
 
 
@@ -330,6 +334,28 @@ def discover_places(tasks: BackgroundTasks, trade: str = Form(...), town: str = 
         pipeline.process_pending(limit)
     tasks.add_task(_safe, job)
     return back(f"/discover?msg=Searching for {trade} in {town}. Leads will appear on the dashboard shortly.")
+
+
+def _find_online_locked(days: int, country: str, limit: int) -> None:
+    try:
+        discovery.find_online(days, country, limit)
+    except Exception:
+        logger.exception("find online failed")
+    finally:
+        _nightly_lock.release()
+
+
+@app.post("/discover/online")
+def discover_online(days: int = Form(14), country: str = Form(""), limit: int = Form(30)):
+    country = country if country in ("NI", "IE") else ""
+    if country == "NI" and not env("COMPANIES_HOUSE_KEY"):
+        return back("/discover?msg=Northern Ireland needs COMPANIES_HOUSE_KEY (free). See the note on this page.")
+    if not _nightly_lock.acquire(blocking=False):
+        return back("/discover?msg=A discovery run is already going. Try again when it finishes.")
+    threading.Thread(target=_find_online_locked, args=(days, country, limit), daemon=True).start()
+    where = {"NI": "Northern Ireland", "IE": "Ireland"}.get(country, "Ireland and Northern Ireland")
+    return back(f"/discover?msg=Finding new {where} businesses that are online. Checking up to {limit}; "
+                f"leads with a presence appear on the dashboard as they're done.")
 
 
 @app.post("/discover/registers")

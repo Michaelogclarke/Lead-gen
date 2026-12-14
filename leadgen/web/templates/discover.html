@@ -2,6 +2,25 @@
 {% block title %}Discover{% endblock %}
 {% block body %}
 {% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
+<div class="card" style="margin-bottom:16px">
+  <h3 style="margin-top:0">Find new businesses that are online</h3>
+  <p class="muted small">Pulls recently registered companies in customer-facing industries, web-searches each for a
+    website, Facebook, Instagram or Google listing, and scores and drafts the ones that have one.
+    Companies with nothing online yet are parked and re-checked monthly. About 1–3p per company checked.</p>
+  <form method="post" action="/discover/online">
+    <select name="country">
+      <option value="">Ireland + Northern Ireland</option>
+      <option value="NI">Northern Ireland</option>
+      <option value="IE">Ireland</option>
+    </select>
+    registered in the last <input type="number" name="days" value="14" min="1" max="90" style="width:70px"> days,
+    check up to <input type="number" name="limit" value="30" min="1" max="200" style="width:70px"> companies
+    <button {{ 'disabled' if running }}>{{ 'Running…' if running else 'Find' }}</button>
+  </form>
+  {% if not ch_on %}<p class="small">Northern Ireland is off: add a free <code>COMPANIES_HOUSE_KEY</code> to include it.</p>{% endif %}
+  {% if not ai_on %}<p class="small">No <code>ANTHROPIC_API_KEY</code> set here, so the online check can't run (unless you've signed in with <code>ant auth login</code>).</p>{% endif %}
+  <p class="small muted">Last run: {{ last_online }}</p>
+</div>
 <div class="grid">
   <div class="card">
     <h3 style="margin-top:0">Google Maps search</h3>

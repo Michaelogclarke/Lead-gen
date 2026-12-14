@@ -129,6 +129,33 @@ def test_search_resumes_paused_turn(monkeypatch):
     assert tool["user_location"]["country"] == "IE"
 
 
+def test_find_online(monkeypatch):
+    calls = fake_ai(monkeypatch, ON_FACEBOOK)
+    from leadgen import discovery
+    monkeypatch.setattr(discovery, "run_registers", lambda days, country: {"cro": {"found": 0}})
+    ni = registration("Bright Smiles Dental Ltd")
+    with session() as s:  # an IE registration and a hand-picked lead are left alone with country=NI
+        upsert(s, Candidate(name="Dublin Bakes Ltd", source="cro", external_id="9", country="IE"))
+        upsert(s, Candidate(name="Cafe Nua", source="facebook", external_id="p", country="NI"))
+    res = discovery.find_online(14, "NI", 10)
+    assert res["checked"] == 1 and res["online"] == 1
+    assert calls["presence"] == 1
+    with session() as s:
+        assert s.get(Business, ni).has_presence is True
+    assert discovery.find_online(14, "NI", 10)["checked"] == 0  # checked recently, so skipped
+
+
+def test_find_online_button(monkeypatch):
+    monkeypatch.delenv("COMPANIES_HOUSE_KEY", raising=False)
+    from urllib.parse import unquote
+    from leadgen.web.app import app
+    c = TestClient(app)
+    page = c.get("/discover").text
+    assert "Find new businesses that are online" in page and "Northern Ireland is off" in page
+    r = c.post("/discover/online", data={"country": "NI"}, follow_redirects=False)
+    assert "COMPANIES_HOUSE_KEY" in unquote(r.headers["location"])
+
+
 def test_dashboard_hides_parked(monkeypatch):
     fake_ai(monkeypatch, NOTHING)
     bid = registration("Quiet Co Ltd")

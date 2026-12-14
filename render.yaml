@@ -1,0 +1,31 @@
+# Render blueprint: New > Blueprint in the Render dashboard, then pick this repo.
+# Leads live in Neon (DATABASE_URL), so the instance itself needs no disk.
+services:
+  - type: web
+    name: lead-gen
+    runtime: python
+    plan: free            # sleeps when idle; see .github/workflows/nightly.yml. "starter" stays on.
+    region: frankfurt     # same region as the Neon database
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    startCommand: .venv/bin/uvicorn leadgen.web.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/ping
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: LEADGEN_DATA_DIR       # scratch space for the CRO download
+        value: /tmp/leadgen
+      - key: CAPTURE_KEY            # copy this into the extension popup
+        generateValue: true
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GOOGLE_PLACES_KEY
+        sync: false
+      - key: COMPANIES_HOUSE_KEY
+        sync: false
+      - key: PAGESPEED_KEY
+        sync: false

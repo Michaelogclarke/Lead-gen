@@ -2,22 +2,35 @@
 
 const DEFAULT_SERVER = "http://localhost:8000";
 
-async function server() {
-  const { server } = await chrome.storage.sync.get({ server: DEFAULT_SERVER });
-  return server.replace(/\/$/, "");
+async function config() {
+  const { server, key } = await chrome.storage.sync.get({ server: DEFAULT_SERVER, key: "" });
+  return { server: server.replace(/\/$/, ""), headers: key ? { "X-Capture-Key": key } : {} };
 }
 
 async function send(data) {
+  const { server, headers } = await config();
   try {
-    const resp = await fetch(`${await server()}/api/capture`, {
+    const resp = await fetch(`${server}/api/capture`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(data),
     });
     const json = await resp.json();
     return json.ok ? { ok: true } : { ok: false, error: json.error || `HTTP ${resp.status}` };
   } catch (e) {
-    return { ok: false, error: "Dashboard not running (start it with: uv run leadgen serve)" };
+    return { ok: false, error: `Can't reach the dashboard at ${server}` };
+  }
+}
+
+async function ping() {
+  const { server, headers } = await config();
+  try {
+    // A sleeping Render free instance can take up to a minute to answer.
+    const resp = await fetch(`${server}/api/ping`, { headers });
+    const json = await resp.json();
+    return { ok: resp.ok, key_ok: json.key_ok };
+  } catch (e) {
+    return { ok: false };
   }
 }
 
@@ -27,9 +40,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     return true; // async reply
   }
   if (msg.type === "ping") {
-    server().then((s) => fetch(`${s}/api/ping`))
-      .then((r) => reply({ ok: r.ok }))
-      .catch(() => reply({ ok: false }));
+    ping().then(reply);
     return true;
   }
 });

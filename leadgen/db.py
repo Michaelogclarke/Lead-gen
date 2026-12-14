@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import json
+import ssl
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import Column, Text
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
-from leadgen.config import DATA_DIR
+from leadgen.config import DATA_DIR, env
 
 STATUSES = ["new", "qualified", "drafted", "contacted", "replied", "won", "lost"]
 WEBSITE_STATUSES = ["unknown", "none", "social_only", "poor", "ok"]
@@ -123,19 +125,58 @@ class KV(SQLModel, table=True):
     value: str = ""
 
 
+TABLES = [Business, LeadSource, Audit, Draft, Activity, KV]  # parents before children
+
 _engine = None
 
 
+def sqlite_url() -> str:
+    return f"sqlite:///{DATA_DIR / 'leads.db'}"
+
+
+def postgres_url(url: str) -> tuple[str, bool]:
+    """Neon/Render give 'postgres(ql)://...?sslmode=require'. Returns a pg8000 URL and whether
+    to use SSL. pg8000 is pure Python (no DLLs for Windows to block) and doesn't read libpq
+    options like sslmode or channel_binding from the URL, so they're stripped and SSL is set up
+    in code instead."""
+    for prefix in ("postgres://", "postgresql://", "postgresql+psycopg://", "postgresql+pg8000://"):
+        if url.startswith(prefix):
+            url = "postgresql+pg8000://" + url[len(prefix):]
+            break
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query))
+    sslmode = query.pop("sslmode", None)
+    query.pop("channel_binding", None)
+    host = parts.hostname or ""
+    use_ssl = sslmode not in (None, "disable") or host.endswith(".neon.tech") or (
+        sslmode is None and host not in ("localhost", "127.0.0.1", "::1"))
+    return urlunsplit(parts._replace(query=urlencode(query))), use_ssl
+
+
+def make_engine(url: str):
+    if url.startswith("sqlite"):
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        eng = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30})
+    else:
+        pg_url, use_ssl = postgres_url(url)
+        args = {"ssl_context": ssl.create_default_context()} if use_ssl else {}
+        # Neon suspends idle databases, so test connections before use and recycle them.
+        eng = create_engine(pg_url, connect_args=args, pool_pre_ping=True, pool_recycle=300,
+                            pool_size=5, max_overflow=5)
+    SQLModel.metadata.create_all(eng)
+    return eng
+
+
 def engine():
+    """Postgres when DATABASE_URL is set (e.g. Neon), otherwise data/leads.db."""
     global _engine
     if _engine is None:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        _engine = create_engine(
-            f"sqlite:///{DATA_DIR / 'leads.db'}",
-            connect_args={"check_same_thread": False, "timeout": 30},
-        )
-        SQLModel.metadata.create_all(_engine)
+        _engine = make_engine(env("DATABASE_URL") or sqlite_url())
     return _engine
+
+
+def backend() -> str:
+    return engine().dialect.name
 
 
 def session() -> Session:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import shutil
 import tempfile
+import threading
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
@@ -21,20 +22,40 @@ from leadgen.config import settings
 from leadgen.db import (STATUSES, WEBSITE_STATUSES, Activity, Business, LeadSource, kv_get,
                         latest_audit, latest_draft, log, now, session)
 from leadgen.enrich.dedupe import Candidate, upsert
+from leadgen.web import auth
 
 logger = logging.getLogger("leadgen")
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 OFFERS = ["new_website", "website_redesign", "booking_system", "crm", "custom_system", "not_a_fit"]
 
 
+_nightly_lock = threading.Lock()
+
+
+def _nightly_locked() -> None:
+    """Runs discovery; the caller must already hold _nightly_lock."""
+    try:
+        discovery.nightly()
+    except Exception:
+        logger.exception("nightly run failed")
+    finally:
+        _nightly_lock.release()
+
+
+def _scheduled_nightly() -> None:
+    if _nightly_lock.acquire(blocking=False):  # skip if the trigger endpoint started one
+        _nightly_locked()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    auth.check_config()
     scheduler = None
     sched = settings().get("schedule", {})
     if sched.get("enabled"):
         from apscheduler.schedulers.background import BackgroundScheduler
         scheduler = BackgroundScheduler()
-        scheduler.add_job(discovery.nightly, "cron", hour=sched.get("hour", 2), minute=0,
+        scheduler.add_job(_scheduled_nightly, "cron", hour=sched.get("hour", 2), minute=0,
                           id="nightly", max_instances=1, coalesce=True)
         scheduler.start()
         logger.info("nightly discovery scheduled for %02d:00", sched.get("hour", 2))
@@ -50,6 +71,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+app.middleware("http")(auth.middleware)
 
 
 def back(url: str) -> RedirectResponse:
@@ -77,8 +99,18 @@ def _capture_job(c: Capture) -> None:
 
 
 @app.get("/api/ping")
-def ping():
-    return {"ok": True}
+def ping(request: Request):
+    # key_ok: null = no key needed, true/false = whether the extension's key is right
+    return {"ok": True, "key_ok": auth.key_ok(request)}
+
+
+@app.post("/api/nightly")
+def trigger_nightly():
+    """Start the nightly run now (for an external scheduler when the server isn't always on)."""
+    if not _nightly_lock.acquire(blocking=False):
+        return {"ok": True, "started": False, "note": "already running"}
+    threading.Thread(target=_nightly_locked, daemon=True).start()
+    return {"ok": True, "started": True}
 
 
 @app.post("/api/capture")

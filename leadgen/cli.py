@@ -10,6 +10,8 @@ app = typer.Typer(help="Lead generation for small businesses in Ireland and Nort
                   no_args_is_help=True)
 run_app = typer.Typer(help="Run a source or processing step now.", no_args_is_help=True)
 app.add_typer(run_app, name="run")
+db_app = typer.Typer(help="Database tools.", no_args_is_help=True)
+app.add_typer(db_app, name="db")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -67,6 +69,34 @@ def all():
     """Everything the nightly job does."""
     from leadgen.discovery import nightly
     typer.echo(nightly())
+
+
+@db_app.command()
+def status():
+    """Show which database is in use and how many rows each table has."""
+    from leadgen.db import engine
+    from leadgen.migrate import counts
+    eng = engine()
+    typer.echo(f"{eng.dialect.name}: {eng.url.render_as_string(hide_password=True)}")
+    typer.echo(counts(eng))
+
+
+@db_app.command("copy-to-postgres")
+def copy_to_postgres(
+    replace: bool = typer.Option(False, help="Wipe the target first if it already has data"),
+    source: str = typer.Option("", help="SQLite file to copy; default data/leads.db"),
+):
+    """Copy the local SQLite database into the DATABASE_URL database (e.g. Neon)."""
+    from pathlib import Path
+
+    from leadgen.config import DATA_DIR, env
+    from leadgen.migrate import copy
+    url = env("DATABASE_URL")
+    if not url or url.startswith("sqlite"):
+        raise typer.BadParameter("Set DATABASE_URL in .env to your Neon connection string first")
+    result = copy(Path(source) if source else DATA_DIR / "leads.db", url, replace)
+    typer.echo(f"Copied: {result}")
+    typer.echo("The app now uses this database. data/leads.db is untouched; keep it as a backup.")
 
 
 if __name__ == "__main__":

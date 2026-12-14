@@ -1,0 +1,40 @@
+# Wakes the Render dashboard and starts the nightly discovery run.
+# Needed on Render's free plan, which sleeps and so can't run its own 2am timer.
+# Set two repository secrets (Settings > Secrets and variables > Actions):
+#   RENDER_URL   e.g. https://lead-gen.onrender.com
+#   CAPTURE_KEY  the same value as CAPTURE_KEY in Render
+name: Nightly lead discovery
+
+on:
+  schedule:
+    - cron: "0 2 * * *"   # 02:00 UTC
+  workflow_dispatch: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    env:
+      RENDER_URL: ${{ secrets.RENDER_URL }}
+      CAPTURE_KEY: ${{ secrets.CAPTURE_KEY }}
+    steps:
+      - name: Wake the server
+        if: ${{ env.RENDER_URL != '' }}
+        run: |
+          # A sleeping free instance takes up to a minute to start.
+          for i in $(seq 1 12); do
+            if curl -fsS --max-time 20 "$RENDER_URL/api/ping"; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+
+      - name: Start the nightly run
+        if: ${{ env.RENDER_URL != '' }}
+        run: |
+          curl -fsS -X POST -H "X-Capture-Key: $CAPTURE_KEY" "$RENDER_URL/api/nightly"
+
+      # Keep the instance awake while the run works (free instances sleep after
+      # ~15 minutes without requests, which would stop the job part-way).
+      - name: Keep awake for 40 minutes
+        if: ${{ env.RENDER_URL != '' }}
+        run: |
+          for i in $(seq 1 8); do sleep 300; curl -fsS --max-time 20 "$RENDER_URL/api/ping" || true; done

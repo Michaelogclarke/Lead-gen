@@ -3,7 +3,8 @@ import tempfile
 
 # Point the app at a throwaway database before anything imports leadgen.
 os.environ["LEADGEN_DATA_DIR"] = tempfile.mkdtemp(prefix="leadgen-test-")
-for key in ("GOOGLE_PLACES_KEY", "COMPANIES_HOUSE_KEY", "PAGESPEED_KEY"):
+# Empty values win over .env, so tests never touch a real Neon database.
+for key in ("DATABASE_URL", "GOOGLE_PLACES_KEY", "COMPANIES_HOUSE_KEY", "PAGESPEED_KEY"):
     os.environ[key] = ""
 
 import pytest  # noqa: E402

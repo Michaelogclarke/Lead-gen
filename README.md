@@ -51,6 +51,27 @@ Claude credentials, either:
 
 Optional keys in `.env`: `GOOGLE_PLACES_KEY`, `COMPANIES_HOUSE_KEY`, `PAGESPEED_KEY`.
 
+### Database (optional: Neon Postgres)
+
+By default leads are kept in `data/leads.db` on your PC. To keep them in a hosted Postgres
+database instead (needed before deploying to a host like Render, which wipes local files):
+
+1. Create a free project at https://neon.tech, choosing a European region (e.g. London or Frankfurt).
+2. Click **Connect** and copy the connection string (`postgresql://...neon.tech/neondb?sslmode=require`).
+3. Paste it into `.env` as `DATABASE_URL=...`.
+4. Copy your existing leads across:
+
+```powershell
+uv run leadgen db copy-to-postgres
+```
+
+```powershell
+uv run leadgen db status
+```
+
+From then on the app uses Neon. `data/leads.db` is left untouched as a backup.
+If the copy is interrupted, run it again with `--replace`.
+
 Then edit `config.yaml`: your name, business, phone, email, portfolio link and pitch (used in every draft), plus the trades and towns to search.
 
 ### Chrome extension
@@ -80,6 +101,36 @@ uv run leadgen run all
 
 Tests: `uv run pytest`
 
+## Deploy to Render
+
+Runs the dashboard online so it works with your PC off and you can check leads from your phone.
+Leads are stored in Neon (see "Database" above), so set that up first.
+
+1. In Render: **New > Blueprint**, connect GitHub and pick this repo. Render reads `render.yaml`.
+2. Fill in the environment values it asks for:
+   - `DATABASE_URL`: your Neon connection string
+   - `DASHBOARD_PASSWORD`: a strong password for the dashboard login
+   - `ANTHROPIC_API_KEY`, plus `GOOGLE_PLACES_KEY` / `COMPANIES_HOUSE_KEY` / `PAGESPEED_KEY` if you have them
+   - `CAPTURE_KEY` is generated for you. Copy it from the service's **Environment** tab.
+3. Deploy. The address will be something like `https://lead-gen.onrender.com`. The browser asks for a
+   login: any username, plus your `DASHBOARD_PASSWORD`.
+4. In the extension popup, set **Dashboard address** to that URL and paste the **Capture key**.
+   The popup should say "Dashboard connected". (Reload the extension first if you loaded it before
+   this change, so it gets permission for onrender.com.)
+
+The app refuses to start on Render without `DASHBOARD_PASSWORD` and `CAPTURE_KEY`, because the
+dashboard holds people's contact details.
+
+**Free plan vs paid.** `render.yaml` uses the free plan. It sleeps after ~15 minutes idle, so:
+- the first page load or capture after a quiet spell takes up to a minute while it wakes;
+- its built-in 2am timer can't fire. Instead, `.github/workflows/nightly.yml` wakes it at 02:00 UTC,
+  starts the run and keeps it awake. Add two GitHub repository secrets (Settings > Secrets and
+  variables > Actions): `RENDER_URL` (your Render address) and `CAPTURE_KEY`. You can also start it
+  by hand from GitHub's Actions tab.
+
+On a paid instance (change `plan: free` to `plan: starter`) it stays on, and the built-in timer works
+by itself.
+
 ## Costs
 
 - **Claude:** two short calls per qualified lead (score + draft), plus one per Facebook capture. Model and effort are in `config.yaml` (`claude-opus-5-5` at low effort; `claude-sonnet-5-5` is cheaper). `process_per_run` caps the nightly volume.
@@ -101,6 +152,8 @@ leadgen/
   sources/    places.py, companies_house.py, cro.py, csv_import.py
   enrich/     dedupe.py, find_site.py, audit.py, contacts.py
   ai/         llm.py (structured-output calls), score.py, draft.py
+  db.py       models; SQLite or Postgres (DATABASE_URL)
+  migrate.py  copy SQLite -> Postgres
   pipeline.py enrich -> score -> draft; Facebook capture
   discovery.py nightly job
   web/        FastAPI dashboard + /api/capture

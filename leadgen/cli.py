@@ -16,11 +16,22 @@ app.add_typer(db_app, name="db")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 
+def serve_address(host: str | None, port: int | None) -> tuple[str, int]:
+    """On your PC: 127.0.0.1:8000. On a host like Render, which sets $PORT: 0.0.0.0:$PORT."""
+    import os
+    env_port = os.environ.get("PORT")
+    host = host or os.environ.get("HOST") or ("0.0.0.0" if env_port else "127.0.0.1")
+    return host, port or int(env_port or 8000)
+
+
 @app.command()
-def serve(host: str = "127.0.0.1", port: int = 8000):
+def serve(host: str = typer.Option(None, help="default 127.0.0.1, or 0.0.0.0 when $PORT is set"),
+          port: int = typer.Option(None, help="default $PORT, else 8000")):
     """Start the dashboard (and the nightly scheduler, if enabled in config.yaml)."""
     import uvicorn
-    uvicorn.run("leadgen.web.app:app", host=host, port=port)
+    host, port = serve_address(host, port)
+    uvicorn.run("leadgen.web.app:app", host=host, port=port, proxy_headers=True,
+                forwarded_allow_ips="*")
 
 
 @run_app.command()

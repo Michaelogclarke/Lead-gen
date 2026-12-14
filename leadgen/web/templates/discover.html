@@ -5,7 +5,10 @@
 <div class="grid">
   <div class="card">
     <h3 style="margin-top:0">Google Maps search</h3>
-    <p class="muted small">Finds businesses for one trade in one town and flags those with no website. Needs GOOGLE_PLACES_KEY.</p>
+    <p class="muted small">Finds businesses for one trade in one town and flags those with no website.</p>
+    {% if not places_on %}
+    <p class="small">Off: no <code>GOOGLE_PLACES_KEY</code> set. Add one to turn on Maps search.</p>
+    {% else %}
     <form method="post" action="/discover/places">
       <select name="trade">{% for t in trades %}<option>{{ t }}</option>{% endfor %}</select>
       <select name="town">
@@ -14,6 +17,7 @@
       <input type="number" name="limit" value="20" min="1" max="60" style="width:70px">
       <button>Search</button>
     </form>
+    {% endif %}
   </div>
 
   <div class="card">

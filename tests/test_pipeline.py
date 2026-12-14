@@ -79,6 +79,17 @@ def test_low_score_not_drafted(monkeypatch):
         assert s.exec(select(Draft)).first() is None
 
 
+def test_maps_search_off_without_key(monkeypatch):
+    monkeypatch.delenv("GOOGLE_PLACES_KEY", raising=False)
+    from leadgen.web.app import app
+    client = TestClient(app)
+    assert "Off: no" in client.get("/discover").text
+    r = client.post("/discover/places", data={"trade": "plumber", "town": "Sligo"},
+                    follow_redirects=False)
+    from urllib.parse import unquote
+    assert "Maps search is off" in unquote(r.headers["location"])
+
+
 def test_pages_render_empty():
     from leadgen.web.app import app
     client = TestClient(app)

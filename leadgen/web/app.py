@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from sqlmodel import col, func, or_, select
 
 from leadgen import discovery, pipeline
-from leadgen.config import settings
+from leadgen.config import env, settings
 from leadgen.db import (STATUSES, WEBSITE_STATUSES, Activity, Business, LeadSource, kv_get,
                         latest_audit, latest_draft, log, now, session)
 from leadgen.enrich.dedupe import Candidate, upsert
@@ -290,6 +290,7 @@ def discover_page(request: Request, msg: str = ""):
     cfg = settings()
     return templates.TemplateResponse(request, "discover.html", {
         "trades": cfg.get("trades", []), "towns": cfg.get("towns", {}), "msg": msg,
+        "places_on": bool(env("GOOGLE_PLACES_KEY")),
         "last": kv_get("last_nightly", "never"),
     })
 
@@ -298,6 +299,8 @@ def discover_page(request: Request, msg: str = ""):
 def discover_places(tasks: BackgroundTasks, trade: str = Form(...), town: str = Form(...),
                     limit: int = Form(20)):
     from leadgen.sources import places
+    if not env("GOOGLE_PLACES_KEY"):
+        return back("/discover?msg=Maps search is off: no GOOGLE_PLACES_KEY set.")
     country = next((c for c, ts in settings()["towns"].items() if town in ts), "IE")
 
     def job():

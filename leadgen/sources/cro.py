@@ -16,12 +16,12 @@ from leadgen import geo
 from leadgen.config import DATA_DIR, settings
 from leadgen.db import session
 from leadgen.enrich.dedupe import Candidate, upsert
+from leadgen.industries import trade_for
 
 MAX_AGE = 7 * 24 * 3600
 
-# NACE codes that are almost never website customers: financial holding/funds (64-66),
-# real estate (68), head offices (701), extraterritorial (99).
-SKIP_NACE = ("64", "65", "66", "68", "701", "99")
+# Industries are whitelisted in config.yaml (register_industries); this catches holding
+# companies and similar shells whose code happens to match.
 SKIP_NAME = re.compile(r"\b(holdings?|investments?|capital|properties|property|credit|"
                        r"fund|finance|leasing|designated activity|spv|nominees?)\b", re.I)
 
@@ -128,9 +128,9 @@ def run(days: int = 14) -> dict:
             ctype = (row.get(cols["type"]) or "").lower() if cols["type"] else ""
             if any(x in ctype for x in ("guarantee", "unlimited", "external", "society")):
                 continue  # charities, clubs, foreign branches
-            nace = (row.get("nace_v2_code") or "").replace(".", "").strip()
-            if nace.startswith(SKIP_NACE) or SKIP_NAME.search(row[cols["name"]]):
-                continue  # holding companies, funds, property SPVs
+            trade = trade_for([row.get("nace_v2_code")])
+            if not trade or SKIP_NAME.search(row[cols["name"]]):
+                continue  # not a customer-facing industry, or a holding company
             parts = split_address([row.get(c) or "" for c in cols["addr"]])
             eircode = (row.get(cols["eircode"]) or "").strip() if cols["eircode"] else ""
             address = ", ".join(parts + ([eircode] if eircode else []))
@@ -146,6 +146,7 @@ def run(days: int = 14) -> dict:
                 address=address,
                 postcode=eircode or None,
                 country="IE",
+                trade=trade,
                 is_company=True,
                 new_business=True,
                 incorporated_on=reg.isoformat(),

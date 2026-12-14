@@ -69,6 +69,19 @@
   </div>
 
   <div>
+    {% if b.presence_checked_at %}
+    {% set p = b.presence %}
+    <div class="card">
+      <h3 style="margin-top:0">Online presence</h3>
+      <p>{% if b.has_presence %}Found: <b>{{ (p.channels or []) | join(', ') }}</b>{% else %}<b>Nothing online yet.</b> Parked; re-checked automatically.{% endif %}</p>
+      <p class="small">{{ p.summary }}</p>
+      {% if p.other_listings %}<div class="small muted">Listed on: {{ p.other_listings | join(', ') }}</div>{% endif %}
+      {% if p.report %}<details class="small"><summary>Search notes</summary><pre class="msg">{{ p.report }}</pre></details>{% endif %}
+      <div class="small muted" style="margin-top:6px">Checked {{ b.presence_checked_at.strftime('%d %b %Y') }}</div>
+      <form method="post" action="/lead/{{ b.id }}/presence" style="margin-top:8px"><button class="ghost">Re-check now</button></form>
+    </div>
+    {% endif %}
+
     <div class="card">
       <h3 style="margin-top:0">Website check</h3>
       {% if audit %}

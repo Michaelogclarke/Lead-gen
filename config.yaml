@@ -54,5 +54,57 @@ schedule:
 
 followup_days: 4
 
+# --- New company registrations --------------------------------------------------
+# Only companies in these industries are imported. Keys are NACE Rev.2 code prefixes
+# (CRO), which also match the first digits of UK SIC 2007 codes (Companies House).
+# The label becomes the lead's trade. Delete or add lines to change who you target.
+register_industries:
+  "41": builder
+  "4312": groundworks
+  "4321": electrician
+  "4322": plumber / heating
+  "4329": installer
+  "4331": plasterer
+  "4332": carpenter / joiner
+  "4333": flooring / tiling
+  "4334": painter decorator
+  "4339": building finishing
+  "4391": roofer
+  "4399": building contractor
+  "4511": car sales
+  "452": mechanic / garage
+  "47": retail shop
+  "55": accommodation
+  "56": cafe / restaurant / takeaway
+  "1071": bakery
+  "1105": brewery
+  "4932": taxi
+  "4942": removals
+  "6831": estate agent
+  "6920": accountant
+  "7111": architect
+  "7420": photographer
+  "75": vet
+  "8121": cleaning company
+  "8122": cleaning company
+  "813": landscaper
+  "855": tutor / training
+  "8623": dentist
+  "869": health clinic
+  "9311": sports facility
+  "9313": gym / fitness
+  "9319": sports club / coach
+  "9329": leisure / events
+  "9522": appliance repair
+  "9524": furniture repair
+  "9529": repair services
+  "9602": hair & beauty
+  "9604": spa / wellbeing
+  "9609": personal services
+
+# How long to wait before re-checking a company that had no online presence yet.
+presence_recheck_days: 30
+presence_max_searches: 3   # web searches per check (each costs about 1p)
+
 # CRO open data (Ireland). Large ZIP, cached in data/ and refreshed weekly.
 cro_csv_url: "https://opendata.cro.ie/dataset/bf6f837d-0946-4c14-9a99-82cd6980c121/resource/3fef41bc-b8f4-4b10-8434-ce51c29b1bba/download/companies.csv.zip"

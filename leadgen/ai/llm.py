@@ -1,7 +1,9 @@
-"""One structured-output call helper shared by extraction, scoring and drafting."""
+"""Claude API helpers shared by extraction, presence checks, scoring and drafting."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 from typing import TypeVar
 
@@ -23,20 +25,19 @@ def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic()
 
 
-def ask(system: str, prompt: str, schema: type[T], max_tokens: int = 4000) -> T:
-    cfg = settings().get("ai", {})
+def model() -> str:
+    return settings().get("ai", {}).get("model", "claude-opus-5-5")
+
+
+def effort() -> str:
+    return settings().get("ai", {}).get("effort", "low")
+
+
+@contextmanager
+def api_errors() -> Iterator[None]:
+    """Turn SDK exceptions into AIError with a message fit for the lead's activity log."""
     try:
-        resp = _client().beta.messages.parse(
-            model=cfg.get("model", "claude-opus-5-5"),
-            max_tokens=max_tokens,
-            system=system,
-            messages=[{"role": "user", "content": prompt}],
-            output_format=schema,
-            output_config={"effort": cfg.get("effort", "low")},
-            # If the model declines, the API retries on a fallback model in the same call.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
+        yield
     except TypeError as e:
         if "authentication" not in str(e).lower():
             raise
@@ -50,6 +51,20 @@ def ask(system: str, prompt: str, schema: type[T], max_tokens: int = 4000) -> T:
     except anthropic.APIConnectionError as e:
         raise AIError("Could not reach the Claude API") from e
 
+
+def ask(system: str, prompt: str, schema: type[T], max_tokens: int = 4000) -> T:
+    with api_errors():
+        resp = _client().beta.messages.parse(
+            model=model(),
+            max_tokens=max_tokens,
+            system=system,
+            messages=[{"role": "user", "content": prompt}],
+            output_format=schema,
+            output_config={"effort": effort()},
+            # If the model declines, the API retries on a fallback model in the same call.
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
     if resp.stop_reason == "refusal":
         raise AIError("Claude declined this request")
     if resp.stop_reason == "max_tokens" or resp.parsed_output is None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 import httpx
@@ -9,12 +10,13 @@ import httpx
 from leadgen.config import env
 from leadgen.db import session
 from leadgen.enrich.dedupe import Candidate, upsert
+from leadgen.industries import trade_for
 
 URL = "https://api.company-information.service.gov.uk/advanced-search/companies"
 PAGE = 1000
 
-# SIC codes that are rarely website customers (holding companies, dormant, property SPVs).
-SKIP_SIC = {"64209", "64205", "64999", "68100", "68209", "99999", "74990", "70100"}
+# Industries are whitelisted in config.yaml (register_industries), matched on SIC 2007 codes.
+SKIP_NAME = re.compile(r"\b(holdings?|investments?|capital|properties|property|nominees?)\b", re.I)
 
 
 class NotConfigured(RuntimeError):
@@ -57,8 +59,9 @@ def run(days: int = 14) -> dict:
     stats = {"found": 0, "new": 0}
     with session() as s:
         for item in fetch_new(days):
-            if SKIP_SIC & set(item.get("sic_codes") or []):
-                continue
+            trade = trade_for(item.get("sic_codes") or [])
+            if not trade or SKIP_NAME.search(item.get("company_name", "")):
+                continue  # not a customer-facing industry, or a holding company
             addr = item.get("registered_office_address") or {}
             address = ", ".join(x for x in (addr.get("address_line_1"), addr.get("address_line_2"),
                                              addr.get("locality"), addr.get("postal_code")) if x)
@@ -73,6 +76,7 @@ def run(days: int = 14) -> dict:
                 address=address,
                 postcode=addr.get("postal_code"),
                 country="NI",
+                trade=trade,
                 is_company=True,
                 new_business=True,
                 incorporated_on=item.get("date_of_creation"),

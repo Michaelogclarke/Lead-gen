@@ -14,6 +14,10 @@ personalised outreach draft. **You** review and send every message; nothing is s
 | New IE companies | CRO open-data bulk file, refreshed weekly | nothing |
 | Anything else | CSV import (Discover page or `leadgen run import`) | nothing |
 
+New registrations are filtered twice:
+- **Industry.** Only customer-facing industries are imported (trades, food, beauty, fitness, retail and so on). The list is `register_industries` in `config.yaml`, keyed by NACE/SIC code prefix.
+- **Online presence.** Before scoring, Claude searches the web for the company's own site (including "coming soon" pages), Facebook, Instagram, a Google listing or directory entries. Companies with none are parked under **not online yet** and re-checked every `presence_recheck_days` (30). Leads you captured yourself skip this check.
+
 The extension doesn't scroll, crawl or message on its own. It only reads what's on your
 screen when you click, so your Facebook account is no more at risk than when you browse normally.
 Golden Pages and Yell aren't scraped: Golden Pages' robots.txt disallows crawling, and Yell
@@ -134,6 +138,7 @@ by itself.
 ## Costs
 
 - **Claude:** two short calls per qualified lead (score + draft), plus one per Facebook capture. Model and effort are in `config.yaml` (`claude-opus-5-5` at low effort; `claude-sonnet-5-5` is cheaper). `process_per_run` caps the nightly volume.
+- **Presence checks:** one web-search call per new registration (up to `presence_max_searches` searches at about $10 per 1,000, plus tokens), so roughly 1–3p each. Parked companies are re-checked monthly.
 - **Google Places:** asking for phone and website puts searches in a higher price tier. Google's monthly free credit covers a few thousand searches, so keep `places_per_run` modest and set a budget alert in Google Cloud.
 
 ## Outreach rules (IE ePrivacy Regulations / UK PECR)

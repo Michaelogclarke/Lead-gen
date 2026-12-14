@@ -74,6 +74,12 @@ def lead_facts(b: Business, audit: Audit | None, sources: list[str], extra: str 
     ]
     if b.new_business:
         lines.append(f"Newly incorporated: {b.incorporated_on or 'yes'}")
+    p = b.presence
+    if p.get("summary"):
+        lines.append(f"Online presence found by web search: {', '.join(p.get('channels') or []) or 'none'}. "
+                     f"{p['summary']}")
+        if p.get("other_listings"):
+            lines.append(f"Listed on: {', '.join(p['other_listings'][:5])}")
     if b.website:
         lines.append(f"Website: {b.website}")
     if audit:

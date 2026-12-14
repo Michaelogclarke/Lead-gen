@@ -125,9 +125,17 @@ def capture(c: Capture, tasks: BackgroundTasks):
 
 @app.get("/", response_class=HTMLResponse)
 def leads(request: Request, status: str = "", country: str = "", website: str = "",
-          offer: str = "", q: str = "", min_score: str = "", source: str = ""):
+          offer: str = "", q: str = "", min_score: str = "", source: str = "",
+          presence: str = ""):
     with session() as s:
         query = select(Business)
+        # Registrations with nothing online yet are parked: hidden unless asked for.
+        if presence == "parked":
+            query = query.where(Business.has_presence == False)  # noqa: E712
+        elif presence == "found":
+            query = query.where(Business.has_presence == True)  # noqa: E712
+        else:
+            query = query.where(Business.has_presence.is_not(False))
         if status:
             query = query.where(Business.status == status)
         else:
@@ -152,11 +160,13 @@ def leads(request: Request, status: str = "", country: str = "", website: str = 
         counts = dict(s.exec(select(Business.status, func.count()).group_by(Business.status)).all())
         due = s.exec(select(func.count()).select_from(Business).where(
             Business.status == "contacted", Business.follow_up_at <= now())).one()
+        parked = s.exec(select(func.count()).select_from(Business).where(
+            Business.has_presence == False)).one()  # noqa: E712
     return templates.TemplateResponse(request, "leads.html", {
-        "rows": rows, "counts": counts, "due": due, "statuses": STATUSES,
+        "rows": rows, "counts": counts, "due": due, "parked": parked, "statuses": STATUSES,
         "website_statuses": WEBSITE_STATUSES, "offers": OFFERS,
         "f": {"status": status, "country": country, "website": website, "offer": offer,
-              "q": q, "min_score": min_score, "source": source},
+              "q": q, "min_score": min_score, "source": source, "presence": presence},
     })
 
 
@@ -239,6 +249,18 @@ def edit(bid: int, name: str = Form(...), contact_name: str = Form(""), trade: s
 @app.post("/lead/{bid}/process")
 def reprocess(bid: int, tasks: BackgroundTasks):
     tasks.add_task(pipeline.process, bid)
+    return back(f"/lead/{bid}?working=1")
+
+
+def _recheck_presence(bid: int) -> None:
+    if pipeline.check_presence(bid):
+        pipeline.enrich(bid)
+        pipeline.score_and_draft(bid)
+
+
+@app.post("/lead/{bid}/presence")
+def recheck_presence(bid: int, tasks: BackgroundTasks):
+    tasks.add_task(_safe, _recheck_presence, bid)
     return back(f"/lead/{bid}?working=1")
 
 

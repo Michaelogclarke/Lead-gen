@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import Column, Text
+from sqlalchemy import Column, Text, inspect, text
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 from leadgen.config import DATA_DIR, env
@@ -41,6 +41,12 @@ class Business(SQLModel, table=True):
     new_business: bool = False
     incorporated_on: str | None = None
 
+    # Online presence (checked by web search for new registrations).
+    # None = not checked, True = found somewhere, False = nothing found yet.
+    has_presence: bool | None = Field(default=None, index=True)
+    presence_checked_at: datetime | None = None
+    presence_json: str | None = Field(default="{}", sa_column=Column(Text))
+
     status: str = Field(default="new", index=True)
     score: int | None = Field(default=None, index=True)
     offer: str | None = None
@@ -59,6 +65,10 @@ class Business(SQLModel, table=True):
     @property
     def hooks(self) -> list[str]:
         return json.loads(self.hooks_json or "[]")
+
+    @property
+    def presence(self) -> dict[str, Any]:
+        return json.loads(self.presence_json or "{}")
 
 
 class LeadSource(SQLModel, table=True):
@@ -164,7 +174,27 @@ def make_engine(url: str):
         eng = create_engine(pg_url, connect_args=args, pool_pre_ping=True, pool_recycle=300,
                             pool_size=5, max_overflow=5)
     SQLModel.metadata.create_all(eng)
+    add_missing_columns(eng)
     return eng
+
+
+def add_missing_columns(eng) -> list[str]:
+    """create_all() makes missing tables but never alters existing ones. When a field is added
+    to a model, add its column to databases created before (as nullable, so old rows are fine)."""
+    insp = inspect(eng)
+    added = []
+    with eng.begin() as conn:
+        for table in SQLModel.metadata.sorted_tables:
+            existing = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in existing:
+                    ddl = col.type.compile(dialect=eng.dialect)
+                    conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{col.name}" {ddl}'))
+                    if col.index:
+                        conn.execute(text(f'CREATE INDEX IF NOT EXISTS ix_{table.name}_{col.name} '
+                                          f'ON {table.name} ("{col.name}")'))
+                    added.append(f"{table.name}.{col.name}")
+    return added
 
 
 def engine():

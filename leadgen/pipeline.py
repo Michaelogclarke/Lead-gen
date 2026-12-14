@@ -5,13 +5,16 @@ from __future__ import annotations
 import json
 import logging
 import re
+from datetime import timedelta
 
-from sqlmodel import select
+from sqlmodel import or_, select
 
 from leadgen import geo
 from leadgen.ai import draft as ai_draft
+from leadgen.ai import presence
 from leadgen.ai import score as ai_score
 from leadgen.ai.llm import AIError
+from leadgen.config import settings
 from leadgen.db import (Audit, Business, Draft, LeadSource, latest_audit, log, now, session)
 from leadgen.enrich import audit as site_audit
 from leadgen.enrich import contacts, find_site
@@ -115,7 +118,21 @@ def redraft(business_id: int) -> None:
 
 
 def process(business_id: int, use_ai: bool = True) -> None:
-    """Full pipeline for one lead. Errors are logged on the lead, not raised."""
+    """Full pipeline for one lead. Errors are logged on the lead, not raised.
+
+    Leads that only came from a company register must show some online presence first;
+    the rest are parked and re-checked later (see presence_due)."""
+    if use_ai and needs_presence_gate(business_id):
+        try:
+            if not check_presence(business_id):
+                return  # parked until the next re-check
+        except AIError as e:
+            _log_error(business_id, f"presence check: {e}")
+            return
+        except Exception as e:
+            logger.exception("presence check failed for %s", business_id)
+            _log_error(business_id, f"presence check: {e}")
+            return
     try:
         enrich(business_id)
     except Exception as e:  # network weirdness shouldn't kill a batch
@@ -138,15 +155,59 @@ def _log_error(business_id: int, msg: str) -> None:
 
 
 SOURCE_PRIORITY = {"facebook": 0, "manual": 0, "csv": 1, "places": 2, "companies_house": 3, "cro": 3}
+REGISTER_SOURCES = {"cro", "companies_house"}
+
+
+def recheck_cutoff():
+    return now() - timedelta(days=int(settings().get("presence_recheck_days", 30)))
+
+
+def needs_presence_gate(business_id: int) -> bool:
+    """True if the lead came only from a company register and hasn't passed a recent check.
+    Leads you picked yourself (Facebook, manual, CSV, Maps) skip the gate."""
+    with session() as s:
+        b = s.get(Business, business_id)
+        sources = set(s.exec(select(LeadSource.source).where(LeadSource.business_id == business_id)))
+    if not sources or not sources <= REGISTER_SOURCES:
+        return False
+    recent = b.presence_checked_at and b.presence_checked_at >= recheck_cutoff()
+    return not (b.has_presence and recent)
+
+
+def check_presence(business_id: int) -> bool:
+    """Web-search the business, store what was found, and return whether it has a presence."""
+    with session() as s:
+        b = s.get(Business, business_id)
+        p, report = presence.check(b.name, b.trade, b.town, b.county, b.country, b.address)
+        if p.website and not geo.is_social_url(p.website):
+            b.website = b.website or p.website
+        b.facebook_url = b.facebook_url or p.facebook_url
+        b.instagram_url = b.instagram_url or p.instagram_url
+        b.phone = b.phone or geo.normalise_phone(p.phone) or p.phone
+        b.email = b.email or p.email
+        b.has_presence = p.found
+        b.presence_checked_at = b.updated_at = now()
+        b.presence_json = json.dumps({
+            "channels": p.channels, "summary": p.summary, "google_listing": p.google_listing,
+            "other_listings": p.other_listings, "report": report[:4000],
+        })
+        log(s, b.id, "presence", (", ".join(p.channels) or "nothing found yet") + f": {p.summary}")
+        s.add(b)
+        s.commit()
+        return p.found
 
 
 def process_pending(limit: int = 50, use_ai: bool = True) -> int:
-    """Hand-picked leads first, then Maps leads without a site, then new registrations."""
+    """Hand-picked leads first, then Maps leads without a site, then new registrations.
+    Registrations with no presence are skipped until their re-check is due."""
     with session() as s:
         pending = s.exec(
             select(Business.id, Business.website, LeadSource.source)
             .join(LeadSource, LeadSource.business_id == Business.id)
-            .where(Business.scored_at.is_(None), Business.do_not_contact == False)  # noqa: E712
+            .where(Business.scored_at.is_(None), Business.do_not_contact == False,  # noqa: E712
+                   or_(Business.has_presence.is_not(False),
+                       Business.presence_checked_at.is_(None),
+                       Business.presence_checked_at < recheck_cutoff()))
         ).all()
     best: dict[int, tuple] = {}
     for bid, website, source in pending:

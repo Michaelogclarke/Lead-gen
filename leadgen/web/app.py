@@ -46,7 +46,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Lead-gen", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"chrome-extension://.*",
+    allow_origin_regex=r"(chrome-extension|moz-extension)://.*",
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
